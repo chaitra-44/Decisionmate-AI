@@ -5,6 +5,7 @@ from google import genai
 from google.genai import types
 from dotenv import load_dotenv
 from schemas import VerdictResponse
+from agents import AGENT_PROMPTS  # <-- Pulls Member 2's prompts automatically
 
 load_dotenv()
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
@@ -25,27 +26,27 @@ def _call_agent(system_instruction: str, user_prompt: str) -> dict:
 async def run_verdict_pipeline(problem: str, processed_data: str) -> VerdictResponse:
     session_id = str(uuid.uuid4())[:8]
 
-    # 1. Analyst Agent
+    # 1. Analyst Agent (uses Member 2's prompt)
     analyst_out = _call_agent(
-        "You are the Analyst Agent. Diagnose root causes rapidly and propose strategic hypotheses.",
+        AGENT_PROMPTS["analyst"],
         f'Problem: {problem}\nData: {processed_data}\nReturn JSON with keys: "key_claims" (list of strings), "reasoning" (string), "confidence_score" (int 0-100).'
     )
 
-    # 2. Evidence Checker Agent
+    # 2. Evidence Checker Agent (uses Member 2's prompt)
     evidence_out = _call_agent(
-        "You are the Evidence Checker Agent. Only trust hard numbers, facts, and logs in the data.",
+        AGENT_PROMPTS["evidence"],
         f'Problem: {problem}\nData: {processed_data}\nAnalyst Claims: {json.dumps(analyst_out)}\nReturn JSON with keys: "key_claims" (list of verified facts), "reasoning" (string), "confidence_score" (int 0-100).'
     )
 
-    # 3. Critic Agent
+    # 3. Critic Agent (uses Member 2's prompt)
     critic_out = _call_agent(
-        "You are the Critic Agent. Be skeptical, expose weak assumptions, and highlight conflicts.",
+        AGENT_PROMPTS["critic"],
         f'Problem: {problem}\nAnalyst: {json.dumps(analyst_out)}\nEvidence: {json.dumps(evidence_out)}\nReturn JSON with keys: "key_claims" (list of objections), "reasoning" (string), "confidence_score" (int 0-100), "disagreements" (list of objects with keys: "topic", "analyst_view", "evidence_view", "critic_objection", "resolution").'
     )
 
-    # 4. Decision Maker Agent
+    # 4. Decision Maker Agent (uses Member 2's prompt)
     decision_out = _call_agent(
-        "You are the Decision Maker Agent. Synthesize conflicting agent findings into a balanced, actionable verdict.",
+        AGENT_PROMPTS["decision"],
         f'Problem: {problem}\nAnalyst: {json.dumps(analyst_out)}\nEvidence: {json.dumps(evidence_out)}\nCritic: {json.dumps(critic_out)}\nReturn JSON with keys: "agent_summary": {{"key_claims": [str], "reasoning": str, "confidence_score": int}}, "final_verdict": {{"main_finding": str, "recommended_action": [str], "supporting_evidence": [str], "alternative_explanations": [str], "risks": [str], "missing_information": [str], "overall_confidence": int}}.'
     )
 
